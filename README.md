@@ -22,14 +22,12 @@ npm run android           # em outro terminal: compila e instala no emulador/cel
 Emulador: `emulator -avd Pixel_6`. Celular físico: ative a depuração USB e
 confira com `adb devices`.
 
-A chave da HikerAPI vem do `.env` (fora do git), lido pelo
-`react-native-dotenv` e embutido no bundle no momento do build:
+## Chave da HikerAPI
 
-```bash
-cp .env.example .env   # e preencha HIKER_API_KEY
-```
-
-Depois de mudar o `.env`, reinicie o Metro com cache limpo: `npm start -- --reset-cache`.
+O app não traz chave embutida. No primeiro start ele pede a chave da HikerAPI
+do próprio usuário, que fica salva só no aparelho, em um arquivo no diretório
+privado do app (`src/apiKey.ts`). Para trocar ou remover a chave depois, toque
+no ⚙ da tela principal.
 
 ## APK
 
@@ -43,7 +41,7 @@ gere sua própria keystore: https://reactnative.dev/docs/signed-apk-android
 
 ## Estrutura
 
-- `App.tsx`: tela (link → buscar → preview → baixar)
+- `App.tsx`: telas (chave da API no primeiro start/configurações; link → buscar → preview → baixar)
+- `src/apiKey.ts`: lê, salva e remove a chave da HikerAPI do usuário
 - `src/api.ts`: cliente da HikerAPI (posts, reels, carrosséis, stories e destaques)
 - `src/download.ts`: permissões, download para o cache e cópia para a galeria
-- `.env`: `HIKER_API_KEY` (copie de `.env.example`)

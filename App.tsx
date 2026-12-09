@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Image,
   KeyboardAvoidingView,
+  Linking,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -19,9 +21,8 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 
-import { HIKER_API_KEY } from '@env';
-
 import { fetchMedia, type FetchResult } from './src/api';
+import { clearApiKey, loadApiKey, saveApiKey } from './src/apiKey';
 import { ensureGalleryPermission, saveToGallery } from './src/download';
 
 type Status =
@@ -34,12 +35,183 @@ type Status =
 export default function App() {
   return (
     <SafeAreaProvider>
-      <Home />
+      <Root />
     </SafeAreaProvider>
   );
 }
 
-function Home() {
+// No key yet → first-run screen. With a key → Home, with the settings opened
+// in a modal so the current search survives a trip to the settings.
+function Root() {
+  const [apiKey, setApiKey] = useState<string | null>(null); // null = loading
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    loadApiKey().then(setApiKey);
+  }, []);
+
+  async function save(key: string) {
+    await saveApiKey(key);
+    setApiKey(key);
+    setSettingsOpen(false);
+  }
+
+  async function remove() {
+    await clearApiKey();
+    setSettingsOpen(false);
+    setApiKey('');
+  }
+
+  if (apiKey === null) {
+    return (
+      <View style={[styles.root, styles.center]}>
+        <ActivityIndicator />
+      </View>
+    );
+  }
+
+  if (!apiKey) return <ApiKeyScreen onSave={save} />;
+
+  return (
+    <>
+      <Home apiKey={apiKey} onOpenSettings={() => setSettingsOpen(true)} />
+      <Modal
+        visible={settingsOpen}
+        animationType="slide"
+        onRequestClose={() => setSettingsOpen(false)}
+      >
+        <SafeAreaProvider>
+          <ApiKeyScreen
+            initialKey={apiKey}
+            onSave={save}
+            onCancel={() => setSettingsOpen(false)}
+            onRemove={remove}
+          />
+        </SafeAreaProvider>
+      </Modal>
+    </>
+  );
+}
+
+// First-run setup when `onCancel` is absent, settings screen otherwise.
+function ApiKeyScreen({
+  initialKey = '',
+  onSave,
+  onCancel,
+  onRemove,
+}: {
+  initialKey?: string;
+  onSave: (key: string) => Promise<void>;
+  onCancel?: () => void;
+  onRemove?: () => Promise<void>;
+}) {
+  const insets = useSafeAreaInsets();
+  const [key, setKey] = useState(initialKey);
+  const [visible, setVisible] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const isSettings = !!onCancel;
+
+  async function submit() {
+    if (!key.trim() || saving) return;
+    setSaving(true);
+    try {
+      await onSave(key.trim());
+    } catch (e: any) {
+      Alert.alert('Erro ao salvar', e?.message ?? String(e));
+      setSaving(false);
+    }
+  }
+
+  function confirmRemove() {
+    Alert.alert('Remover chave', 'O app vai pedir uma nova chave.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Remover', style: 'destructive', onPress: () => onRemove?.() },
+    ]);
+  }
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.root}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <StatusBar barStyle="dark-content" />
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top + 24 },
+        ]}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Text style={styles.title}>
+          {isSettings ? 'Configurações' : 'Bem-vindo'}
+        </Text>
+
+        <Text style={styles.subtitle}>
+          {isSettings
+            ? 'Chave da HikerAPI usada para buscar as mídias.'
+            : 'Para usar o app, informe sua chave da HikerAPI. Ela fica salva só neste aparelho.'}
+        </Text>
+
+        <TextInput
+          style={styles.input}
+          placeholder="Sua chave da HikerAPI"
+          value={key}
+          onChangeText={setKey}
+          autoCapitalize="none"
+          autoCorrect={false}
+          secureTextEntry={!visible}
+          returnKeyType="done"
+          onSubmitEditing={submit}
+          editable={!saving}
+        />
+
+        <Pressable onPress={() => setVisible(v => !v)}>
+          <Text style={styles.link}>
+            {visible ? 'Ocultar chave' : 'Mostrar chave'}
+          </Text>
+        </Pressable>
+
+        <View style={styles.row}>
+          {onCancel && (
+            <Button
+              label="Cancelar"
+              onPress={onCancel}
+              variant="secondary"
+              disabled={saving}
+            />
+          )}
+          <Button
+            label="Salvar"
+            onPress={submit}
+            disabled={saving || !key.trim()}
+          />
+        </View>
+
+        <Pressable onPress={() => Linking.openURL('https://hikerapi.com')}>
+          <Text style={styles.link}>
+            Não tem uma chave? Crie em hikerapi.com
+          </Text>
+        </Pressable>
+
+        {onRemove && initialKey ? (
+          <Pressable onPress={confirmRemove} disabled={saving}>
+            <Text style={[styles.link, styles.danger]}>
+              Remover chave deste aparelho
+            </Text>
+          </Pressable>
+        ) : null}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+function Home({
+  apiKey,
+  onOpenSettings,
+}: {
+  apiKey: string;
+  onOpenSettings: () => void;
+}) {
   const insets = useSafeAreaInsets();
   const [link, setLink] = useState('');
   const [result, setResult] = useState<FetchResult | null>(null);
@@ -57,7 +229,7 @@ function Home() {
     setResult(null);
     setStatus({ kind: 'fetching' });
     try {
-      setResult(await fetchMedia(link, HIKER_API_KEY));
+      setResult(await fetchMedia(link, apiKey));
       setStatus({ kind: 'idle' });
     } catch (e: any) {
       setStatus({ kind: 'error', message: e?.message ?? String(e) });
@@ -100,7 +272,16 @@ function Home() {
         ]}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.title}>InstaDownloader</Text>
+        <View style={styles.header}>
+          <Text style={styles.title}>InstaDownloader</Text>
+          <Pressable
+            onPress={onOpenSettings}
+            hitSlop={12}
+            accessibilityLabel="Configurações"
+          >
+            <Text style={styles.settingsIcon}>⚙</Text>
+          </Pressable>
+        </View>
 
         <Text style={styles.subtitle}>
           Cole o link de um post, reel, carrossel ou story.
@@ -216,6 +397,15 @@ function Button({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#fafafa' },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  settingsIcon: { fontSize: 26, color: '#444' },
+  link: { color: '#d62976', fontSize: 15, fontWeight: '500' },
+  danger: { color: '#c62828' },
   content: { padding: 20, gap: 14 },
   title: { fontSize: 28, fontWeight: '700', color: '#111' },
   subtitle: { fontSize: 15, color: '#666' },

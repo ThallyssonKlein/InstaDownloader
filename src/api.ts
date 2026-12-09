@@ -83,7 +83,9 @@ export async function fetchMedia(
   apiKey: string,
 ): Promise<FetchResult> {
   if (!apiKey) {
-    throw new ApiError('HIKER_API_KEY não definida no .env');
+    throw new ApiError(
+      'Nenhuma chave da HikerAPI configurada. Toque em Configurações.',
+    );
   }
   const body = await fetchByLink(url.trim(), apiKey);
 
