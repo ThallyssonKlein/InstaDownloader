@@ -56,10 +56,31 @@ async function get(
   return body;
 }
 
+// /share/ links carry no media code. Instagram redirects them to the real post,
+// but only for clients that don't look like a browser, so don't set a browser
+// User-Agent here.
+async function resolveShareLink(link: string): Promise<string> {
+  const res = await fetch(link, { method: 'HEAD' });
+  const url = res.url.split('?')[0];
+  if (
+    !/instagram\.com\/(?!share\/)(?:[\w.]+\/)?(?:p|reels?|tv|stories)\//.test(
+      url,
+    )
+  ) {
+    throw new ApiError(
+      'Não consegui abrir esse link de compartilhamento do Instagram',
+    );
+  }
+  return url;
+}
+
 // Each kind of link has its own endpoint. /s/ links must be resolved through
 // /share/by/url first. Posts and reels go by code, since /media/by/url is only
-// documented for /p/ links; /share/ links carry no media code.
-async function fetchByLink(url: string, apiKey: string): Promise<any> {
+// documented for /p/ links.
+async function fetchByLink(link: string, apiKey: string): Promise<any> {
+  const url = /instagram\.com\/share\//.test(link)
+    ? await resolveShareLink(link)
+    : link;
   if (/instagram\.com\/s\//.test(url)) {
     const { pk, type } = await get('/share/by/url', { url }, apiKey);
     const path = type === 'highlight' ? '/highlight/by/id' : '/story/by/id';
@@ -72,7 +93,7 @@ async function fetchByLink(url: string, apiKey: string): Promise<any> {
     return get('/story/by/url', { url }, apiKey);
   }
   const code = url.match(/\/(?:p|reels?|tv)\/([\w-]+)/)?.[1];
-  if (code && !url.includes('/share/')) {
+  if (code) {
     return get('/media/by/code', { code }, apiKey);
   }
   return get('/media/by/url', { url }, apiKey);

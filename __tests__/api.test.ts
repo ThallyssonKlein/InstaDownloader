@@ -104,10 +104,31 @@ test('resolves /s/ links before fetching', async () => {
   );
 });
 
-test('sends /share/ links to the url endpoint', async () => {
+test('resolves /share/ links to the real post before fetching', async () => {
+  mockFetch.mockResolvedValueOnce({
+    url: 'https://www.instagram.com/reel/DgtGkbECP9Z/?hvrq=abc',
+  });
   respond({ pk: '5', media_type: 1, thumbnail_url: 'https://c/a' });
-  await fetchMedia('https://www.instagram.com/share/reel/BAabc/', 'key');
-  expect(calledUrl()).toContain('/v1/media/by/url?url=');
+
+  await fetchMedia('https://www.instagram.com/share/_15fGRVMg', 'key');
+
+  expect(mockFetch.mock.calls[0]).toEqual([
+    'https://www.instagram.com/share/_15fGRVMg',
+    { method: 'HEAD' },
+  ]);
+  expect(calledUrl(1)).toBe(
+    'https://api.hikerapi.com/v1/media/by/code?code=DgtGkbECP9Z',
+  );
+});
+
+test('fails clearly when a /share/ link does not redirect', async () => {
+  const link = 'https://www.instagram.com/share/reel/BAabc/';
+  mockFetch.mockResolvedValueOnce({ url: link });
+
+  await expect(fetchMedia(link, 'key')).rejects.toThrow(
+    'link de compartilhamento',
+  );
+  expect(mockFetch).toHaveBeenCalledTimes(1);
 });
 
 test('surfaces API errors and a missing key', async () => {
