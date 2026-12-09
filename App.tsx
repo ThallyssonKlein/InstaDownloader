@@ -154,6 +154,7 @@ function ApiKeyScreen({
 
         <TextInput
           style={styles.input}
+          placeholderTextColor="#999"
           placeholder="Sua chave da HikerAPI"
           value={key}
           onChangeText={setKey}
@@ -289,6 +290,7 @@ function Home({
 
         <TextInput
           style={styles.input}
+          placeholderTextColor="#999"
           placeholder="https://www.instagram.com/reel/..."
           value={link}
           onChangeText={setLink}
@@ -417,6 +419,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 16,
+    // The app is always light, but the Android theme follows the system, whose
+    // dark mode would otherwise make the typed text white.
+    color: '#111',
   },
   row: { flexDirection: 'row', gap: 10 },
   button: {
