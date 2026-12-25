@@ -2,9 +2,13 @@
  * @format
  */
 
-import { Platform } from 'react-native';
+import { PermissionsAndroid, Platform } from 'react-native';
 import NativeDownloader from '../specs/NativeMediaDownloader';
-import { saveToGallery, type Progress } from '../src/download';
+import {
+  ensureGalleryPermission,
+  saveToGallery,
+  type Progress,
+} from '../src/download';
 
 jest.mock('../specs/NativeMediaDownloader', () => ({
   __esModule: true,
@@ -77,4 +81,44 @@ test('stops when a download is cancelled from the notification', async () => {
   query.mockResolvedValueOnce([row(2, 'successful')]);
 
   await expect(saveToGallery(result)).rejects.toThrow('arquivo 1 cancelado');
+});
+
+const setAndroidVersion = (version: number) =>
+  Object.defineProperty(Platform, 'Version', {
+    configurable: true,
+    get: () => version,
+  });
+
+it('should not ask for any permission on Android 10 or newer', async () => {
+  setAndroidVersion(29);
+  const request = jest.spyOn(PermissionsAndroid, 'requestMultiple');
+
+  await expect(ensureGalleryPermission()).resolves.toBe(true);
+
+  expect(request).not.toHaveBeenCalled();
+  request.mockRestore();
+});
+
+it('should ask only for the write permission on Android 9', async () => {
+  setAndroidVersion(28);
+  const write = PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE;
+  const request = jest
+    .spyOn(PermissionsAndroid, 'request')
+    .mockResolvedValue(PermissionsAndroid.RESULTS.GRANTED);
+
+  await expect(ensureGalleryPermission()).resolves.toBe(true);
+
+  expect(request).toHaveBeenCalledWith(write);
+  request.mockRestore();
+});
+
+it('should report a denied write permission on Android 9', async () => {
+  setAndroidVersion(28);
+  const request = jest
+    .spyOn(PermissionsAndroid, 'request')
+    .mockResolvedValue(PermissionsAndroid.RESULTS.DENIED);
+
+  await expect(ensureGalleryPermission()).resolves.toBe(false);
+
+  request.mockRestore();
 });

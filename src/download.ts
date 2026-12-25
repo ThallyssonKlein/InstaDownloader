@@ -1,24 +1,22 @@
-import { PermissionsAndroid, Platform, type Permission } from 'react-native';
+import { PermissionsAndroid, Platform } from 'react-native';
 import * as RNFS from '@dr.pogodin/react-native-fs';
 import { CameraRoll } from '@react-native-camera-roll/camera-roll';
 
 import MediaDownloader from '../specs/NativeMediaDownloader';
 import type { FetchResult, MediaItem } from './api';
 
+// Android 10+ lets DownloadManager write to the public folders without any
+// permission. The app never reads the gallery.
+const SCOPED_STORAGE_API = 29;
+
 export async function ensureGalleryPermission(): Promise<boolean> {
   if (Platform.OS !== 'android') return true; // iOS asks on first save (Info.plist)
+  if (Number(Platform.Version) >= SCOPED_STORAGE_API) return true;
 
-  const P = PermissionsAndroid.PERMISSIONS;
-  const version = Number(Platform.Version);
-  const needed: Permission[] =
-    version >= 33
-      ? [P.READ_MEDIA_IMAGES, P.READ_MEDIA_VIDEO]
-      : version >= 29
-      ? [P.READ_EXTERNAL_STORAGE]
-      : [P.READ_EXTERNAL_STORAGE, P.WRITE_EXTERNAL_STORAGE];
-
-  const statuses = await PermissionsAndroid.requestMultiple(needed);
-  return needed.every(p => statuses[p] === PermissionsAndroid.RESULTS.GRANTED);
+  const status = await PermissionsAndroid.request(
+    PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE,
+  );
+  return status === PermissionsAndroid.RESULTS.GRANTED;
 }
 
 export type Progress = {
