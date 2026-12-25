@@ -39,6 +39,14 @@
     "react-test-renderer": "19.3.0",
     "typescript": "^6.0.3"
   },
+  "codegenConfig": {
+    "name": "InstaDownloaderSpec",
+    "type": "modules",
+    "jsSrcsDir": "specs",
+    "android": {
+      "javaPackageName": "com.instadownloader"
+    }
+  },
   "engines": {
     "node": ">= 22.11.0"
   }

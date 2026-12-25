@@ -23,12 +23,16 @@ import {
 
 import { fetchMedia, type FetchResult } from './src/api';
 import { clearApiKey, loadApiKey, saveApiKey } from './src/apiKey';
-import { ensureGalleryPermission, saveToGallery } from './src/download';
+import {
+  ensureGalleryPermission,
+  saveToGallery,
+  type Progress,
+} from './src/download';
 
 type Status =
   | { kind: 'idle' }
   | { kind: 'fetching' }
-  | { kind: 'saving'; done: number; total: number }
+  | ({ kind: 'saving' } & Progress)
   | { kind: 'done'; count: number }
   | { kind: 'error'; message: string };
 
@@ -246,10 +250,15 @@ function Home({
       );
       return;
     }
-    setStatus({ kind: 'saving', done: 0, total: result.items.length });
+    setStatus({
+      kind: 'saving',
+      done: 0,
+      total: result.items.length,
+      fraction: 0,
+    });
     try {
-      const count = await saveToGallery(result, (done, total) =>
-        setStatus({ kind: 'saving', done, total }),
+      const count = await saveToGallery(result, progress =>
+        setStatus({ kind: 'saving', ...progress }),
       );
       setStatus({ kind: 'done', count });
     } catch (e: any) {
@@ -350,12 +359,13 @@ function Home({
             <Button
               label={
                 status.kind === 'saving'
-                  ? `Salvando ${status.done}/${status.total}...`
+                  ? 'Baixando...'
                   : 'Baixar para a galeria'
               }
               onPress={download}
               disabled={busy}
             />
+            {status.kind === 'saving' && <ProgressBar {...status} />}
             {status.kind === 'done' && (
               <Text style={styles.success}>
                 {status.count} arquivo(s) salvo(s) na galeria ✓
@@ -365,6 +375,29 @@ function Home({
         )}
       </ScrollView>
     </KeyboardAvoidingView>
+  );
+}
+
+function ProgressBar({ done, total, fraction }: Progress) {
+  const percent = Math.floor(fraction * 100);
+  return (
+    <View style={styles.progress}>
+      <View
+        style={styles.progressTrack}
+        accessibilityRole="progressbar"
+        accessibilityValue={{ min: 0, max: 100, now: percent }}
+      >
+        <View style={[styles.progressFill, { width: `${percent}%` }]} />
+      </View>
+      <Text style={styles.progressText}>
+        {percent}%{total > 1 && ` · ${done} de ${total} arquivos`}
+      </Text>
+      {Platform.OS === 'android' && (
+        <Text style={styles.progressText}>
+          Pode sair do app: o download continua.
+        </Text>
+      )}
+    </View>
   );
 }
 
@@ -434,6 +467,15 @@ const styles = StyleSheet.create({
   buttonSecondary: { backgroundColor: '#eee' },
   buttonText: { color: '#fff', fontWeight: '600', fontSize: 16 },
   spacer: { marginTop: 12 },
+  progress: { gap: 6 },
+  progressTrack: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#eee',
+    overflow: 'hidden',
+  },
+  progressFill: { height: '100%', backgroundColor: '#d62976' },
+  progressText: { color: '#666', fontSize: 13, textAlign: 'center' },
   error: { color: '#c62828', fontSize: 15 },
   success: { color: '#2e7d32', fontSize: 15, textAlign: 'center' },
   card: {

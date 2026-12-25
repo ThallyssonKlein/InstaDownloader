@@ -44,4 +44,8 @@ gere sua própria keystore: https://reactnative.dev/docs/signed-apk-android
 - `App.tsx`: telas (chave da API no primeiro start/configurações; link → buscar → preview → baixar)
 - `src/apiKey.ts`: lê, salva e remove a chave da HikerAPI do usuário
 - `src/api.ts`: cliente da HikerAPI (posts, reels, carrosséis, stories e destaques)
-- `src/download.ts`: permissões, download para o cache e cópia para a galeria
+- `src/download.ts`: permissões, download com progresso e salvamento na galeria
+- `specs/NativeMediaDownloader.ts` + `MediaDownloader*.kt`: no Android, o download
+  roda no `DownloadManager` do sistema, então continua (com notificação de
+  progresso) mesmo com o app fechado. No iOS a transferência segue em background,
+  mas a cópia para a galeria só acontece com o app em execução
